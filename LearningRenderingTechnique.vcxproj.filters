@@ -1,0 +1,200 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
+    </Filter>
+    <Filter Include="Shaders">
+      <UniqueIdentifier>{30c42224-303f-4bfc-891e-caee9157198d}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\glad.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\stb_image.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Shader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes\imgui\imgui_impl_glfw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes\imgui\imgui_impl_opengl3.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\stb_image.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Camera.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Mesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shader.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Model.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="shaders\3.3.shader.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.3.shader.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\lightShader.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\lightShader.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\loadModel.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\loadModel.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\shadowMap.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\shadowMap.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\debugDepthQuad.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\debugDepthQuad.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.shadow_mapping.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.shadow_mapping.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.shadow_mapping_depth.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.shadow_mapping_depth.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.debug_quad.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\3.1.2.debug_quad.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\pointShadowMap.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\pointShadowMap.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\pointShadowMap.gs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\hdr.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\hdr.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\GaussianBlur.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\GaussianBlur.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\gbuffer.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\gbuffer.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\shadowLightPass.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\shadowLightPass.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssao.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssao.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssaoBlur.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\shadowLightPassPBR.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\equirectangular_to_cubemap.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\equirectangular_to_cubemap.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\skybox.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\skybox.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\irradiance.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\prefilter.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\brdf.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\brdf.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssr.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssr.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\blit.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssgi.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssgi.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\ssgiBlur.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\taa.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\taa.vs">
+      <Filter>Shaders</Filter>
+    </None>
+  </ItemGroup>
+</Project>

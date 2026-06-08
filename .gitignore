@@ -1,0 +1,23 @@
+# Visual Studio build output
+x64/
+Debug/
+Release/
+*.user
+*.suo
+.vs/
+
+# Visual Studio IntelliSense cache
+Learning.d150d689/
+ipch/
+*.VC.db
+*.VC.opendb
+
+# Object files and intermediate build artifacts
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib.bak
+
+# ImGui layout state (user-local)
+imgui.ini
