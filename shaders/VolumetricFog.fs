@@ -8,8 +8,53 @@ uniform sampler2D gSceneColor;
 
 uniform vec3 viewPos;
 
+//CSM data
+uniform float cascadePlaneDistances[16];
+uniform mat4 view;
+uniform int cascadeCount;
+uniform sampler2DArray cascadeShadowMap;
+uniform mat4 lightSpaceMatrices;
+
 uniform bool enable;
+uniform bool enableCSM;
 const float PI = 3.14159265359;
+
+float ShadowCalculationCSM( vec3 fragPosWorldSpace )
+{
+    vec4 fragPosViewSpace = view * vec4(fragPosWorldSpace,1.0f);
+    float depthValue = abs(fragPosViewSpace.z);
+
+    int layer = cascadeCount; //default to last cascade
+    for( int i = 0; i < cascadeCount; i++)
+    {
+        if( depthValue < cascadePlaneDistances[i] )
+        {
+            layer = i;
+            break;
+        }
+    }
+
+    vec4 fragPosLightSpace = lightSpaceMatrices[layer] * vec4(fragPosWorldSpace,1.0f);
+    
+    // perform perspective divide to clip-space
+    vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
+    // transform to [0,1] range
+    projCoords = projCoords * 0.5 + 0.5;
+
+
+    float shadowMapDepth = texture(cascadeShadowMap, vec3(projCoords.xy, layer)).r; 
+
+    float currentDepth = projCoords.z;
+    if(currentDepth > shadowMapDepth)
+    {
+        // is in shadow so visibility = 0
+        return 0.0f;
+    }
+    else
+    {
+        return 1.0f;
+    }
+}
 
 void main()
 {
@@ -37,7 +82,8 @@ void main()
     {
         vec3 rayPos = viewPos + rayDirection * ( index + 0.5 ) * stepDepth;
         float transmittance = exp( -density * stepDepth);
-        inScatteredLight += transmittanceAcc * scattering *  incomingLight * (1 / (4*PI)) * stepDepth;
+        float visibility = enableCSM ? ShadowCalculationCSM( fragPosWorldSpace ) : 1.0f;
+        inScatteredLight += transmittanceAcc * scattering * visibility * incomingLight * (1 / (4*PI)) * stepDepth;
         transmittanceAcc *= transmittance;
     }  
     

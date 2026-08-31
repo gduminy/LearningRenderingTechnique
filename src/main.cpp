@@ -110,6 +110,7 @@ float ssaoRadius = 2.5f;
 float ssaoBias = 0.025f;
 bool enableSsao = true;
 bool enableFog = true;
+bool enableFogCSM = true;
 bool enableSsgi = true;
 bool enableSsr  = true;
 float ssgiIntensity = 0.5f;
@@ -826,6 +827,8 @@ int main()
 	VolumetricFog.use();
 	VolumetricFog.setInt("gPosition", 0);
 	VolumetricFog.setInt("gSceneColor", 1);
+	VolumetricFog.setInt("cascadeShadowMap", 2);
+	VolumetricFog.setInt("cascadeCount", (int)shadowCascadeLevels.size());
 
 	ssgi.use();
 	ssgi.setInt("gPosition", 0);
@@ -1462,10 +1465,25 @@ int main()
 			VolumetricFog.use();
 			VolumetricFog.setVec3("viewPos", camera.Position);
 			VolumetricFog.setBool("enable", enableFog);
+			VolumetricFog.setBool("enableCSM", enableFogCSM);
+			for (int i = 0; i < lightMatrices.size(); i++)
+			{
+				glm::mat4 lightViewProj = lightMatrices[i].proj * lightMatrices[i].view;
+				VolumetricFog.setMat4("lightSpaceMatrices[" + std::to_string(i) + "]", lightViewProj);
+			}
+
+			for (int i = 0; i < shadowCascadeLevels.size(); i++)
+			{
+				VolumetricFog.setFloat("cascadePlaneDistances[" + std::to_string(i) + "]", shadowCascadeLevels[i]);
+			}
+
+			VolumetricFog.setMat4("view", view);
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, gPosition);
 			glActiveTexture(GL_TEXTURE1);
 			glBindTexture(GL_TEXTURE_2D, colorBuffer[0]);
+			glActiveTexture(GL_TEXTURE2);
+			glBindTexture(GL_TEXTURE_2D_ARRAY, cascadeDepthMap);
 			renderQuad();
 
 
@@ -1618,6 +1636,7 @@ int main()
 			ImGui::SliderFloat("Bias", &ssaoBias, 0.0f, 0.5f);
 			ImGui::Checkbox("SSAO", &enableSsao);
 			ImGui::Checkbox("Fog", &enableFog);
+			ImGui::Checkbox("FogCSM", &enableFogCSM);
 			ImGui::Checkbox("SSGI", &enableSsgi);
 			ImGui::Checkbox("TAA", &enableTAA);
 			ImGui::Checkbox("DOF", &dofEnable);
