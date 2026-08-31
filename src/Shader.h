@@ -19,6 +19,7 @@ public:
 
 	// constructor reads and builds the shader
 	Shader(const char* vertexPath, const char* fragmentPath, const char* geometryPath = nullptr);
+	Shader(const char* meshPath, const char* fragmentPath, const bool meshShader);
 
 	// activate the shader
 	// ------------------------------------------------------------------------

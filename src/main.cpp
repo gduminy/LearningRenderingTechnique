@@ -16,6 +16,8 @@
 #include "Camera.h"
 #include "Model.h"
 #include <random>
+#include "Meshlets.h"
+#include "Vulkan.h"
 
 // Shader ourShader("E:\\LearningRenderingTechnique\\shaders\\3.3.shader.vs", "E:\\LearningRenderingTechnique\\shaders\\3.3.shader.fs"); // you can name your shader files however you like
 // unsigned char* data = stbi_load("E:\\LearningRenderingTechnique\\Images\\container.jpg", &width, &height, &nrChannels, 0);
@@ -44,6 +46,8 @@
 // 10. Clustered / Tiled Deferred Shading — Partition the frustum into 3D clusters and bin lights per cluster.Necessary if you want to scale to many point lights.
 
 static constexpr uint64_t FRAME_COUNT = 2;
+
+#define USE_MESHLETS 0;
 
 struct ligthMatrix
 {
@@ -87,6 +91,7 @@ float cameraFarPlane = 500.0f;
 
 //Rendering
 uint64_t frameIndex = 0;
+uint64_t jitterIndex = 0;
 glm::mat4 prevViewProjMatrix;
 bool firstFrame = true;
 
@@ -99,19 +104,22 @@ bool hdr = true;
 bool bloom = true;
 bool irradianceEnable = true;
 bool enableTAA = false;
+bool dofEnable = false;
 float iblIntensity = 0.3f;
 float ssaoRadius = 2.5f;
 float ssaoBias = 0.025f;
 bool enableSsao = true;
+bool enableFog = true;
 bool enableSsgi = true;
 bool enableSsr  = true;
 float ssgiIntensity = 0.5f;
 bool PBR = true;
+bool drawMeshletBackPack = true;
 unsigned int planeVAO;
 
 std::vector<float> shadowCascadeLevels{ cameraFarPlane / 10.0f, cameraFarPlane / 3.0f };
 
-float lerp(float a, float b, float f)
+float lerpImpl(float a, float b, float f)
 {
 	return a + f * (b - a);
 }
@@ -131,13 +139,23 @@ static float Halton( int index, int base)
 	return r;
 }
 
+static bool useVulkan = false;
+
 int main()
 {
+
+	if ( useVulkan )
+	{
+		VulkanMain();
+		return 0;
+	}
+
+
 	// glfw: initialize and configure
 	// ------------------------------
 	glfwInit();
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
 #ifdef __APPLE__
@@ -169,6 +187,19 @@ int main()
 		return -1;
 	}
 
+	// print all extensions to find what's available
+	GLint numExtensions;
+	glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
+	for (GLint i = 0; i < numExtensions; i++) {
+		std::string ext = (const char*)glGetStringi(GL_EXTENSIONS, i);
+		if (ext.find("mesh") != std::string::npos || ext.find("MESH") != std::string::npos)
+			std::cout << "Found: " << ext << std::endl;
+	}
+
+	if (!GL_NV_mesh_shader) {
+		std::cout << "GL_NV_mesh_shader not supported!" << std::endl;
+	}
+
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
@@ -188,7 +219,7 @@ int main()
 	glDepthFunc(GL_LEQUAL); // set depth function to less than AND equal for skybox depth trick.
 	glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
 
-	// build and compile our shader zprogram
+	// build and compile our shader program
 	// ------------------------------------
 	Shader lightingShader("E:\\LearningRenderingTechnique\\shaders\\3.3.shader.vs", "E:\\LearningRenderingTechnique\\shaders\\3.3.shader.fs");
 	Shader lightCubeShader("E:\\LearningRenderingTechnique\\shaders\\lightShader.vs", "E:\\LearningRenderingTechnique\\shaders\\lightShader.fs");
@@ -213,11 +244,43 @@ int main()
 	Shader ssgiBlur("E:\\LearningRenderingTechnique\\shaders\\ssgi.vs", "E:\\LearningRenderingTechnique\\shaders\\ssgiBlur.fs");
 	Shader blit("E:\\LearningRenderingTechnique\\shaders\\ssao.vs", "E:\\LearningRenderingTechnique\\shaders\\blit.fs");
 	Shader taa("E:\\LearningRenderingTechnique\\shaders\\taa.vs", "E:\\LearningRenderingTechnique\\shaders\\taa.fs");
+	Shader dofCoC("E:\\LearningRenderingTechnique\\shaders\\ssao.vs", "E:\\LearningRenderingTechnique\\shaders\\dof_coc.fs");
+	Shader dofBohek("E:\\LearningRenderingTechnique\\shaders\\ssao.vs", "E:\\LearningRenderingTechnique\\shaders\\dof_bohek.fs");
+	Shader VolumetricFog("E:\\LearningRenderingTechnique\\shaders\\VolumetricFog.vs", "E:\\LearningRenderingTechnique\\shaders\\VolumetricFog.fs");
+#if USE_MESHLETS
+	Shader meshletsShader("E:\\LearningRenderingTechnique\\shaders\\meshlets.mesh", "E:\\LearningRenderingTechnique\\shaders\\meshlets.fs", true);
+
 	stbi_set_flip_vertically_on_load(true);
 	Model backPackModel("E:\\LearningRenderingTechnique\\Models\\backpack\\backpack.obj", true);
+
+	std::vector<Vertex> allVertices;
+	std::vector<uint32_t> allIndices;
+
+	for (auto& mesh : backPackModel.meshes)
+	{
+		uint32_t vertexOffset = allVertices.size(); // offset for this mesh's indices
+
+		// append vertices
+		allVertices.insert(allVertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+
+		// append indices with offset applied
+		for (uint32_t idx : mesh.indices)
+		{
+			allIndices.push_back(idx + vertexOffset);
+		}
+	}
+
+	auto meshlets = buildMeshlet(allVertices, allIndices);
+	std::vector<MeshletGPU> Descriptors;
+	std::vector<uint32_t> outVertices;
+	std::vector<uint32_t> outTriangles;
+	buildMeshletGPU(meshlets, Descriptors, outVertices, outTriangles);
+	MeshletDescription backPack = {};
+	backPack.setup(allVertices, Descriptors, outVertices, outTriangles);
 	stbi_set_flip_vertically_on_load(false);
-	Model sponzaOld("E:\\LearningRenderingTechnique\\Models\\sponza_old\\sponza.obj", true);
+#endif
 	Model sponzaPBR("E:\\LearningRenderingTechnique\\Models\\Sponza\\glTF\\sponza.glTF", true);
+
 
 	float planeVertices[] = {
 		// positions            // normals         // texcoords    // tangent          // bitangent
@@ -560,6 +623,22 @@ int main()
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+	unsigned int fogFBO;
+	glGenFramebuffers(1, &fogFBO);
+	glBindFramebuffer(GL_FRAMEBUFFER, fogFBO);
+	unsigned int fogBuffer;
+	// Volumetrics Fog buffer
+	glGenTextures(1, &fogBuffer);
+	glBindTexture(GL_TEXTURE_2D, fogBuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, SCR_WIDTH, SCR_HEIGHT, 0, GL_RGBA, GL_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fogBuffer, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		std::cout << "Volumetric Fog Framebuffer not complete!" << std::endl;
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
 	unsigned int ssgiFBO;
 	glGenFramebuffers(1, &ssgiFBO);
 	glBindFramebuffer(GL_FRAMEBUFFER, ssgiFBO);
@@ -607,6 +686,40 @@ int main()
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+	unsigned int dofCoCFBO;
+	glGenFramebuffers(1, &dofCoCFBO);
+	glBindFramebuffer(GL_FRAMEBUFFER, dofCoCFBO);
+	unsigned int dofCoCBuffer;
+	// DOF CoC buffer
+	glGenTextures(1, &dofCoCBuffer);
+	glBindTexture(GL_TEXTURE_2D, dofCoCBuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, SCR_WIDTH, SCR_HEIGHT, 0, GL_RGBA, GL_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dofCoCBuffer, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		std::cout << "dof CoC Framebuffer not complete!" << std::endl;
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+	unsigned int dofFBO;
+	glGenFramebuffers(1, &dofFBO);
+	glBindFramebuffer(GL_FRAMEBUFFER, dofFBO);
+	unsigned int dofBuffer;
+	// DOF buffer
+	glGenTextures(1, &dofBuffer);
+	glBindTexture(GL_TEXTURE_2D, dofBuffer);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, SCR_WIDTH, SCR_HEIGHT, 0, GL_RGBA, GL_FLOAT, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, dofBuffer, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		std::cout << "dof Framebuffer not complete!" << std::endl;
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
 
 	// Generate SSAO sample kernel
 	std::uniform_real_distribution<float> randomFloats(0.0, 1.0); // random floats between [0.0, 1.0]
@@ -623,7 +736,7 @@ int main()
 		sample *= randomFloats(generator);
 	
 		float scale = (float)i / 64.0;
-		scale = lerp(0.1f, 1.0f, scale * scale);
+		scale = lerpImpl(0.1f, 1.0f, scale * scale);
 		sample *= scale;
 		ssaoKernel.push_back(sample);
 	}
@@ -710,6 +823,10 @@ int main()
 	ssr.setInt("gSceneColor", 2);
 	ssr.setInt("gMetallicRoughness", 3);
 
+	VolumetricFog.use();
+	VolumetricFog.setInt("gPosition", 0);
+	VolumetricFog.setInt("gSceneColor", 1);
+
 	ssgi.use();
 	ssgi.setInt("gPosition", 0);
 	ssgi.setInt("gNormal", 1);
@@ -728,6 +845,13 @@ int main()
 	taa.setInt("gNormal", 1);
 	taa.setInt("gSceneColor", 2);
 	taa.setInt("gTAARead", 3);
+
+	dofCoC.use();
+	dofCoC.setInt("gPosition", 0);
+
+	dofBohek.use();
+	dofBohek.setInt("dofCoC", 0);
+	dofBohek.setInt("gSceneColor", 1);
 
 	GaussianBLurShader.use();
 	GaussianBLurShader.setInt("image", 0);
@@ -1092,7 +1216,7 @@ int main()
 
 			if (enableTAA)
 			{
-				glm::vec2 jitter(Halton(frameIndex & 63, 2) - 0.5f, Halton(frameIndex & 63, 3) - 0.5f);
+				glm::vec2 jitter(Halton((jitterIndex & 8) + 1, 2) - 0.5f, Halton((jitterIndex & 8) + 1, 3) - 0.5f);
 				jitter.x *= 2.0f / SCR_WIDTH;
 				jitter.y *= 2.0f / SCR_HEIGHT;
 				projectionForFrame[2][0] += jitter.x;
@@ -1157,6 +1281,8 @@ int main()
 			glBindTexture(GL_TEXTURE_2D, ssaoColorBuffer);
 			renderQuad();
 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+			// end SSAO
 
 
 
@@ -1253,6 +1379,8 @@ int main()
 
 			renderQuad();
 
+			//End lighting pass
+
 			// SSGI pass
 			glBindFramebuffer(GL_FRAMEBUFFER, ssgiFBO);
 			glClear(GL_COLOR_BUFFER_BIT);
@@ -1287,6 +1415,7 @@ int main()
 			
 
 			glBindFramebuffer(GL_FRAMEBUFFER, hdrFBO);
+			glDrawBuffer(GL_COLOR_ATTACHMENT0);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE);          // additive � indirect adds on top of direct
 			blit.use();
@@ -1294,6 +1423,8 @@ int main()
 			glBindTexture(GL_TEXTURE_2D, ssgiBlurBuffer);
 			renderQuad();
 			glDisable(GL_BLEND);
+
+			// end SSGI pass
 
 			// SSR pass
 			glBindFramebuffer(GL_FRAMEBUFFER, ssrFBO);
@@ -1312,15 +1443,54 @@ int main()
 			glBindTexture(GL_TEXTURE_2D, gMetallicRoughness);
 			renderQuad();
 
+
 			glBindFramebuffer(GL_FRAMEBUFFER, hdrFBO);
+			glDrawBuffer(GL_COLOR_ATTACHMENT0);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 			blit.use();
 			glActiveTexture(GL_TEXTURE0);
 			glBindTexture(GL_TEXTURE_2D, ssrBuffer);
 			renderQuad();
-
 			glDisable(GL_BLEND);
+
+			// end SSR Pass
+
+			// Volumetric Fog Pass
+			glBindFramebuffer(GL_FRAMEBUFFER, fogFBO);
+			glClear(GL_COLOR_BUFFER_BIT);
+			VolumetricFog.use();
+			VolumetricFog.setVec3("viewPos", camera.Position);
+			VolumetricFog.setBool("enable", enableFog);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, gPosition);
+			glActiveTexture(GL_TEXTURE1);
+			glBindTexture(GL_TEXTURE_2D, colorBuffer[0]);
+			renderQuad();
+
+
+			glBindFramebuffer(GL_FRAMEBUFFER, hdrFBO);
+			glDrawBuffer(GL_COLOR_ATTACHMENT0);
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			blit.use();
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, fogBuffer);
+			renderQuad();
+			glDisable(GL_BLEND);
+
+
+			// End Volumetrics Fog Pass
+
+			glBindFramebuffer(GL_FRAMEBUFFER, dofCoCFBO);
+			glClear(GL_COLOR_BUFFER_BIT);
+			dofCoC.use();
+			dofCoC.setFloat("aperture", 0.5f);
+			dofCoC.setFloat("focusDistance", 47.0f);
+			dofCoC.setVec3("viewPos", camera.Position);
+			glActiveTexture(GL_TEXTURE0);
+			glBindTexture(GL_TEXTURE_2D, gPosition);
+			renderQuad();
 
 			static bool taaWasEnabled = enableTAA;
 			if (enableTAA && !taaWasEnabled)
@@ -1351,6 +1521,17 @@ int main()
 				renderQuad();
 			}
 
+			if ( dofEnable )
+			{
+				glBindFramebuffer(GL_FRAMEBUFFER, dofFBO);
+				glClear(GL_COLOR_BUFFER_BIT);
+				dofBohek.use();
+				glActiveTexture(GL_TEXTURE0);
+				glBindTexture(GL_TEXTURE_2D, dofCoCBuffer);
+				glActiveTexture(GL_TEXTURE1);
+				glBindTexture(GL_TEXTURE_2D, resolvedColorTexture);
+				renderQuad();
+			}
 
 			// 4. bloom pass (if enabled)
 			// -------------------------
@@ -1380,7 +1561,7 @@ int main()
 
 			hdrShader.use();
 			glActiveTexture(GL_TEXTURE0);
-			glBindTexture(GL_TEXTURE_2D, resolvedColorTexture);
+			glBindTexture(GL_TEXTURE_2D, dofEnable ? dofBuffer : resolvedColorTexture);
 
 			if (bloom)
 			{
@@ -1411,216 +1592,242 @@ int main()
 
 			prevViewProjMatrix = projectionForFrame * view;
 			frameIndex = (frameIndex + 1) % FRAME_COUNT;
+			jitterIndex++;
+#if USE_MESHLETS
+			if ( drawMeshletBackPack )
+			{
+				meshletsShader.use();
+				glm::mat4 model = glm::mat4(1.0f);
+				model = glm::translate(model, glm::vec3(0.0f, 2.0f, 11.0f)); // translate it down so it's at the center of the scene
+				model = glm::scale(model, glm::vec3(0.8f, 0.8f, 0.8f));	// it's a bit too big for our scene, so scale it down
+				meshletsShader.setMat4("model", model);
+				meshletsShader.setMat4("view", view);
+				meshletsShader.setMat4("projection", projection);
+			
+				// rebind SSBOs (in case other draw calls unbound them)
+				glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, backPack.verticesSSBO);
+				glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, backPack.MeshletGPUSSBO);
+				glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, backPack.verticesIndicesSSBO);
+				glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, backPack.triangleIndicesSSBO);
 
+				glDrawMeshTasksNV(0, meshlets.size());
+			}
+#endif
 			ImGui::Begin("SSAO");
 			ImGui::SliderFloat("Radius", &ssaoRadius, 0.1f, 20.0f);
 			ImGui::SliderFloat("Bias", &ssaoBias, 0.0f, 0.5f);
 			ImGui::Checkbox("SSAO", &enableSsao);
+			ImGui::Checkbox("Fog", &enableFog);
 			ImGui::Checkbox("SSGI", &enableSsgi);
 			ImGui::Checkbox("TAA", &enableTAA);
+			ImGui::Checkbox("DOF", &dofEnable);
+			ImGui::Checkbox("Bloom", &bloom);
 			ImGui::SliderFloat("SSGI Intensity", &ssgiIntensity, 0.0f, 2.0f);
 			ImGui::Checkbox("SSR", &enableSsr);
 			ImGui::Checkbox("PBR", &PBR);
 			ImGui::Checkbox("irradiance", &irradianceEnable);
 			ImGui::SliderFloat("IBL Intensity", &iblIntensity, 0.0f, 2.0f);
+#if USE_MESHLETS
+			ImGui::Checkbox("Draw Meshlet BackPack", &drawMeshletBackPack);
+#endif
 			ImGui::End();
 
 			firstFrame = false;
 
 		}
-		else
-		{
-			// 1. render depth of scene to texture (from light's perspective)
-			// --------------------------------------------------------------
-			glm::mat4 lightProjection, lightView;
-			glm::mat4 lightSpaceMatrix;
-			float near_plane = 1.0f;
-			lightProjection = glm::ortho(-100.0f, 100.0f, -100.0f, 100.0f, near_plane, 200.5f);
-			lightView = glm::lookAt(lightPosShadowMap, glm::vec3(0.0f), glm::vec3(0.0, 1.0, 0.0));
-			lightSpaceMatrix = lightProjection * lightView;
-			// render scene from light's point of view
-			shadowMapShader.use();
-			shadowMapShader.setMat4("lightSpaceMatrix", lightSpaceMatrix);
-
-			glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
-			glBindFramebuffer(GL_FRAMEBUFFER, depthMapFBO);
-			glClear(GL_DEPTH_BUFFER_BIT);
-			// 		glActiveTexture(GL_TEXTURE0);
-			// 		glBindTexture(GL_TEXTURE_2D, woodTexture);
-			glCullFace(GL_FRONT);
-			renderSponzaScene(shadowMapShader, sponzaPBR, lightProjection, lightView);
-			glCullFace(GL_BACK); // don't forget to reset original culling face
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-			// reset viewport
-			glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-			// 2. render depth of scene to texture from point light's prespective
-			float aspect = (float)SHADOW_WIDTH / (float)SHADOW_HEIGHT;
-			float near = 1.0f;
-			float farplane = 100.0f;
-			glm::mat4 shadowProj = glm::perspective(glm::radians(90.0f), aspect, near, farplane);
-
-			std::vector<glm::mat4> shadowTransforms;
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(-1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 1.0, 0.0), glm::vec3(0.0, 0.0, 1.0)));
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, 0.0, -1.0)));
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 0.0, 1.0), glm::vec3(0.0, -1.0, 0.0)));
-			shadowTransforms.push_back(shadowProj *
-				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 0.0, -1.0), glm::vec3(0.0, -1.0, 0.0)));
-
-			glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
-			glBindFramebuffer(GL_FRAMEBUFFER, depthCubeMapFBO);
-			glClear(GL_DEPTH_BUFFER_BIT);
-
-			pointShadowMapShader.use();
-			for (unsigned int i = 0; i < 6; ++i)
-			{
-				pointShadowMapShader.setMat4("shadowMatrices[" + std::to_string(i) + "]", shadowTransforms[i]);
-
-			}
-			pointShadowMapShader.setFloat("far_plane", farplane);
-			pointShadowMapShader.setVec3("lightPos", lightPos);
-			glCullFace(GL_FRONT);
-			renderSponzaScenePointShadow(pointShadowMapShader, sponzaPBR, shadowProj);
-			renderBackPackPointShadow(pointShadowMapShader, backPackModel, shadowProj);
-			glCullFace(GL_BACK);
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-			// reset viewport
-			glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
-			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-
-			// 3. render scene as normal using the generated depth/shadow map  
-	// --------------------------------------------------------------
-
-			glBindFramebuffer(GL_FRAMEBUFFER, hdrFBO);
-			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-			// 		// view/projection transformations
-			glm::mat4 projection = glm::perspective(glm::radians(camera.Zoom), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 300.0f);
-			glm::mat4 view = camera.GetViewMatrix();
-
-			// world transformation
-			glm::mat4 model = glm::mat4(1.0f);
-
-			// also draw the lamp object(s)
-			lightCubeShader.use();
-			lightCubeShader.setMat4("projection", projection);
-			lightCubeShader.setMat4("view", view);
-
-			// we now draw as many light bulbs as we have point lights.
-			glBindVertexArray(lightCubeVAO);
-			for (unsigned int i = 0; i < 1; i++)
-			{
-				model = glm::mat4(1.0f);
-				//model = glm::translate(model, pointLightPositions[i]);
-				model = glm::translate(model, lightPos);
-				model = glm::scale(model, glm::vec3(0.2f)); // Make it a smaller cube
-				lightCubeShader.setMat4("model", model);
-				glDrawArrays(GL_TRIANGLES, 0, 36);
-			}
-
-			modelLoadShader.use();
-			modelLoadShader.setMat4("lightSpaceMatrix", lightSpaceMatrix);
-			modelLoadShader.setFloat("far_plane", farplane);
-			modelLoadShader.setVec3("viewPos", camera.Position);
-
-			modelLoadShader.setFloat("material.shininess", 64.0f);
-
-			//modelLoadShader.setVec3("dirLight.direction", -0.2f, -1.0f, -0.3f);
-			modelLoadShader.setVec3("dirLight.position", lightPosShadowMap);
-			modelLoadShader.setVec3("dirLight.ambient", 0.1f, 0.1f, 0.1f);
-			modelLoadShader.setVec3("dirLight.diffuse", 2.8f, 2.8f, 2.8f);
-			modelLoadShader.setVec3("dirLight.specular", 0.6f, 0.6f, 0.6f);
-			// point light 1
-			modelLoadShader.setVec3("pointLights[0].position", lightPos);
-			modelLoadShader.setVec3("pointLights[0].ambient", 0.3f, 0.3f, 0.3f);
-			modelLoadShader.setVec3("pointLights[0].diffuse", 0.3f, 0.3f, 0.3f);
-			modelLoadShader.setVec3("pointLights[0].specular", 0.2f, 0.2f, 0.2f);
-			modelLoadShader.setFloat("pointLights[0].constant", 1.0f);
-			modelLoadShader.setFloat("pointLights[0].linear", 0.12f);
-			modelLoadShader.setFloat("pointLights[0].quadratic", 0.08f);
-
-			// 		// spotLight
-			// 		modelLoadShader.setVec3("spotLight.position", camera.Position);
-			// 		modelLoadShader.setVec3("spotLight.direction", camera.Front);
-			// 		modelLoadShader.setVec3("spotLight.ambient", 0.0f, 0.0f, 0.0f);
-			// 		modelLoadShader.setVec3("spotLight.diffuse", 1.0f, 1.0f, 1.0f);
-			// 		modelLoadShader.setVec3("spotLight.specular", 1.0f, 1.0f, 1.0f);
-			// 		modelLoadShader.setFloat("spotLight.constant", 1.0f);
-			// 		modelLoadShader.setFloat("spotLight.linear", 0.09f);
-			// 		modelLoadShader.setFloat("spotLight.quadratic", 0.032f);
-			// 		modelLoadShader.setFloat("spotLight.cutOff", glm::cos(glm::radians(12.5f)));
-			// 		modelLoadShader.setFloat("spotLight.outerCutOff", glm::cos(glm::radians(15.0f)));
-
-			glActiveTexture(GL_TEXTURE4);
-			glBindTexture(GL_TEXTURE_2D, depthMap);
-
-			glActiveTexture(GL_TEXTURE5);
-			glBindTexture(GL_TEXTURE_CUBE_MAP, depthCubemap);
-
-			renderSponzaScene(modelLoadShader, sponzaPBR, projection, view);
-			renderBackPack(modelLoadShader, backPackModel, projection, view);
-
-			bool horizontal = true;
-			//For now is apply on all the scene with all the light calculation
-			//So the bright Dir light on the ground is getting blur out which is bad
-			//Would need to explude some object or maybe getting thing before light calculation and just getting ambient or something.
-			if (bloom)
-			{
-				glBindFramebuffer(GL_FRAMEBUFFER, 0);
-				glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-				bool firstIteration = true;
-
-				int amount = 10;
-				GaussianBLurShader.use();
-				for (int i = 0; i < amount; i++)
-				{
-					glBindFramebuffer(GL_FRAMEBUFFER, pingpongBloomFBO[horizontal]);
-					GaussianBLurShader.setBool("horizontal", horizontal);
-					glActiveTexture(GL_TEXTURE0);
-					glBindTexture(GL_TEXTURE_2D, firstIteration ? colorBuffer[1] : pingpongBloomBuffer[!horizontal]);
-					renderQuad();
-					firstIteration = false;
-					horizontal = !horizontal;
-				}
-			}
-
-
-			glBindFramebuffer(GL_FRAMEBUFFER, 0);
-			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
-			hdrShader.use();
-			glActiveTexture(GL_TEXTURE0);
-			glBindTexture(GL_TEXTURE_2D, colorBuffer[0]);
-
-			if (bloom)
-			{
-				glActiveTexture(GL_TEXTURE1);
-				glBindTexture(GL_TEXTURE_2D, pingpongBloomBuffer[!horizontal]);
-			}
-
-			hdrShader.setFloat("exposure", exposure);
-			hdrShader.setBool("hdr", hdr);
-			hdrShader.setBool("bloom", bloom);
-			renderQuad();
-
-			ImGui::Begin("depthMap");
-			ImGui::Text("size = %d x %d", SHADOW_WIDTH, SHADOW_WIDTH);
-			ImGui::Image((ImTextureID)(intptr_t)depthMap, ImVec2(256, 256));
-			ImGui::End();
-
-
-		}
+// 		else
+// 		{
+// 			1. render depth of scene to texture (from light's perspective)
+// 			// --------------------------------------------------------------
+// 			glm::mat4 lightProjection, lightView;
+// 			glm::mat4 lightSpaceMatrix;
+// 			float near_plane = 1.0f;
+// 			lightProjection = glm::ortho(-100.0f, 100.0f, -100.0f, 100.0f, near_plane, 200.5f);
+// 			lightView = glm::lookAt(lightPosShadowMap, glm::vec3(0.0f), glm::vec3(0.0, 1.0, 0.0));
+// 			lightSpaceMatrix = lightProjection * lightView;
+// 			// render scene from light's point of view
+// 			shadowMapShader.use();
+// 			shadowMapShader.setMat4("lightSpaceMatrix", lightSpaceMatrix);
+// 
+// 			glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
+// 			glBindFramebuffer(GL_FRAMEBUFFER, depthMapFBO);
+// 			glClear(GL_DEPTH_BUFFER_BIT);
+// 			// 		glActiveTexture(GL_TEXTURE0);
+// 			// 		glBindTexture(GL_TEXTURE_2D, woodTexture);
+// 			glCullFace(GL_FRONT);
+// 			renderSponzaScene(shadowMapShader, sponzaPBR, lightProjection, lightView);
+// 			glCullFace(GL_BACK); // don't forget to reset original culling face
+// 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+// 
+// 			// reset viewport
+// 			glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
+// 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+// 
+// 			// 2. render depth of scene to texture from point light's prespective
+// 			float aspect = (float)SHADOW_WIDTH / (float)SHADOW_HEIGHT;
+// 			float near = 1.0f;
+// 			float farplane = 100.0f;
+// 			glm::mat4 shadowProj = glm::perspective(glm::radians(90.0f), aspect, near, farplane);
+// 
+// 			std::vector<glm::mat4> shadowTransforms;
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(-1.0, 0.0, 0.0), glm::vec3(0.0, -1.0, 0.0)));
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 1.0, 0.0), glm::vec3(0.0, 0.0, 1.0)));
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, -1.0, 0.0), glm::vec3(0.0, 0.0, -1.0)));
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 0.0, 1.0), glm::vec3(0.0, -1.0, 0.0)));
+// 			shadowTransforms.push_back(shadowProj *
+// 				glm::lookAt(lightPos, lightPos + glm::vec3(0.0, 0.0, -1.0), glm::vec3(0.0, -1.0, 0.0)));
+// 
+// 			glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
+// 			glBindFramebuffer(GL_FRAMEBUFFER, depthCubeMapFBO);
+// 			glClear(GL_DEPTH_BUFFER_BIT);
+// 
+// 			pointShadowMapShader.use();
+// 			for (unsigned int i = 0; i < 6; ++i)
+// 			{
+// 				pointShadowMapShader.setMat4("shadowMatrices[" + std::to_string(i) + "]", shadowTransforms[i]);
+// 
+// 			}
+// 			pointShadowMapShader.setFloat("far_plane", farplane);
+// 			pointShadowMapShader.setVec3("lightPos", lightPos);
+// 			glCullFace(GL_FRONT);
+// 			renderSponzaScenePointShadow(pointShadowMapShader, sponzaPBR, shadowProj);
+// 			renderBackPackPointShadow(pointShadowMapShader, backPackModel, shadowProj);
+// 			glCullFace(GL_BACK);
+// 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+// 
+// 			// reset viewport
+// 			glViewport(0, 0, SCR_WIDTH, SCR_HEIGHT);
+// 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+// 
+// 
+// 			// 3. render scene as normal using the generated depth/shadow map  
+// 	// --------------------------------------------------------------
+// 
+// 			glBindFramebuffer(GL_FRAMEBUFFER, hdrFBO);
+// 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+// 			// 		// view/projection transformations
+// 			glm::mat4 projection = glm::perspective(glm::radians(camera.Zoom), (float)SCR_WIDTH / (float)SCR_HEIGHT, 0.1f, 300.0f);
+// 			glm::mat4 view = camera.GetViewMatrix();
+// 
+// 			// world transformation
+// 			glm::mat4 model = glm::mat4(1.0f);
+// 
+// 			// also draw the lamp object(s)
+// 			lightCubeShader.use();
+// 			lightCubeShader.setMat4("projection", projection);
+// 			lightCubeShader.setMat4("view", view);
+// 
+// 			// we now draw as many light bulbs as we have point lights.
+// 			glBindVertexArray(lightCubeVAO);
+// 			for (unsigned int i = 0; i < 1; i++)
+// 			{
+// 				model = glm::mat4(1.0f);
+// 				//model = glm::translate(model, pointLightPositions[i]);
+// 				model = glm::translate(model, lightPos);
+// 				model = glm::scale(model, glm::vec3(0.2f)); // Make it a smaller cube
+// 				lightCubeShader.setMat4("model", model);
+// 				glDrawArrays(GL_TRIANGLES, 0, 36);
+// 			}
+// 
+// 			modelLoadShader.use();
+// 			modelLoadShader.setMat4("lightSpaceMatrix", lightSpaceMatrix);
+// 			modelLoadShader.setFloat("far_plane", farplane);
+// 			modelLoadShader.setVec3("viewPos", camera.Position);
+// 
+// 			modelLoadShader.setFloat("material.shininess", 64.0f);
+// 
+// 			//modelLoadShader.setVec3("dirLight.direction", -0.2f, -1.0f, -0.3f);
+// 			modelLoadShader.setVec3("dirLight.position", lightPosShadowMap);
+// 			modelLoadShader.setVec3("dirLight.ambient", 0.1f, 0.1f, 0.1f);
+// 			modelLoadShader.setVec3("dirLight.diffuse", 2.8f, 2.8f, 2.8f);
+// 			modelLoadShader.setVec3("dirLight.specular", 0.6f, 0.6f, 0.6f);
+// 			// point light 1
+// 			modelLoadShader.setVec3("pointLights[0].position", lightPos);
+// 			modelLoadShader.setVec3("pointLights[0].ambient", 0.3f, 0.3f, 0.3f);
+// 			modelLoadShader.setVec3("pointLights[0].diffuse", 0.3f, 0.3f, 0.3f);
+// 			modelLoadShader.setVec3("pointLights[0].specular", 0.2f, 0.2f, 0.2f);
+// 			modelLoadShader.setFloat("pointLights[0].constant", 1.0f);
+// 			modelLoadShader.setFloat("pointLights[0].linear", 0.12f);
+// 			modelLoadShader.setFloat("pointLights[0].quadratic", 0.08f);
+// 
+// 			// 		// spotLight
+// 			// 		modelLoadShader.setVec3("spotLight.position", camera.Position);
+// 			// 		modelLoadShader.setVec3("spotLight.direction", camera.Front);
+// 			// 		modelLoadShader.setVec3("spotLight.ambient", 0.0f, 0.0f, 0.0f);
+// 			// 		modelLoadShader.setVec3("spotLight.diffuse", 1.0f, 1.0f, 1.0f);
+// 			// 		modelLoadShader.setVec3("spotLight.specular", 1.0f, 1.0f, 1.0f);
+// 			// 		modelLoadShader.setFloat("spotLight.constant", 1.0f);
+// 			// 		modelLoadShader.setFloat("spotLight.linear", 0.09f);
+// 			// 		modelLoadShader.setFloat("spotLight.quadratic", 0.032f);
+// 			// 		modelLoadShader.setFloat("spotLight.cutOff", glm::cos(glm::radians(12.5f)));
+// 			// 		modelLoadShader.setFloat("spotLight.outerCutOff", glm::cos(glm::radians(15.0f)));
+// 
+// 			glActiveTexture(GL_TEXTURE4);
+// 			glBindTexture(GL_TEXTURE_2D, depthMap);
+// 
+// 			glActiveTexture(GL_TEXTURE5);
+// 			glBindTexture(GL_TEXTURE_CUBE_MAP, depthCubemap);
+// 
+// 			renderSponzaScene(modelLoadShader, sponzaPBR, projection, view);
+// 			renderBackPack(modelLoadShader, backPackModel, projection, view);
+// 
+// 			bool horizontal = true;
+// 			//For now is apply on all the scene with all the light calculation
+// 			//So the bright Dir light on the ground is getting blur out which is bad
+// 			//Would need to explude some object or maybe getting thing before light calculation and just getting ambient or something.
+// 			if (bloom)
+// 			{
+// 				glBindFramebuffer(GL_FRAMEBUFFER, 0);
+// 				glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+// 
+// 				bool firstIteration = true;
+// 
+// 				int amount = 10;
+// 				GaussianBLurShader.use();
+// 				for (int i = 0; i < amount; i++)
+// 				{
+// 					glBindFramebuffer(GL_FRAMEBUFFER, pingpongBloomFBO[horizontal]);
+// 					GaussianBLurShader.setBool("horizontal", horizontal);
+// 					glActiveTexture(GL_TEXTURE0);
+// 					glBindTexture(GL_TEXTURE_2D, firstIteration ? colorBuffer[1] : pingpongBloomBuffer[!horizontal]);
+// 					renderQuad();
+// 					firstIteration = false;
+// 					horizontal = !horizontal;
+// 				}
+// 			}
+// 
+// 
+// 			glBindFramebuffer(GL_FRAMEBUFFER, 0);
+// 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+// 
+// 			hdrShader.use();
+// 			glActiveTexture(GL_TEXTURE0);
+// 			glBindTexture(GL_TEXTURE_2D, colorBuffer[0]);
+// 
+// 			if (bloom)
+// 			{
+// 				glActiveTexture(GL_TEXTURE1);
+// 				glBindTexture(GL_TEXTURE_2D, pingpongBloomBuffer[!horizontal]);
+// 			}
+// 
+// 			hdrShader.setFloat("exposure", exposure);
+// 			hdrShader.setBool("hdr", hdr);
+// 			hdrShader.setBool("bloom", bloom);
+// 			renderQuad();
+// 
+// 			ImGui::Begin("depthMap");
+// 			ImGui::Text("size = %d x %d", SHADOW_WIDTH, SHADOW_WIDTH);
+// 			ImGui::Image((ImTextureID)(intptr_t)depthMap, ImVec2(256, 256));
+// 			ImGui::End();
+// 
+// 
+// 		}
 
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

@@ -86,3 +86,61 @@ Shader::Shader(const char* vertexPath, const char* fragmentPath, const char* geo
 		glDeleteShader( geometry);
 	}
 }
+
+
+Shader::Shader(const char* meshPath, const char* fragmentPath, const bool meshShader)
+{
+	// 1. retrieve the vertex/fragment source code from filePath
+	std::string meshCode;
+	std::string fragmentCode;
+	std::ifstream mShaderFile;
+	std::ifstream fShaderFile;
+	// ensure ifstream objects can throw exceptions:
+	mShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+	fShaderFile.exceptions(std::ifstream::failbit | std::ifstream::badbit);
+	try
+	{
+		// open files
+		mShaderFile.open(meshPath);
+		fShaderFile.open(fragmentPath);
+		std::stringstream mShaderStream, fShaderStream;
+		// read file's buffer contents into streams
+		mShaderStream << mShaderFile.rdbuf();
+		fShaderStream << fShaderFile.rdbuf();
+		// close file handlers
+		mShaderFile.close();
+		fShaderFile.close();
+		// convert stream into string
+		meshCode = mShaderStream.str();
+		fragmentCode = fShaderStream.str();
+	}
+	catch (std::ifstream::failure& e)
+	{
+		std::cout << "ERROR::SHADER::FILE_NOT_SUCCESSFULLY_READ: " << e.what() << std::endl;
+	}
+	const char* mShaderCode = meshCode.c_str();
+	const char* fShaderCode = fragmentCode.c_str();
+	// 2. compile shaders
+	unsigned int mesh, fragment;
+	// mesh shader
+	mesh = glCreateShader(GL_MESH_SHADER_EXT);
+	glShaderSource(mesh, 1, &mShaderCode, NULL);
+	glCompileShader(mesh);
+	checkCompileErrors(mesh, "MESH");
+	// fragment Shader
+	fragment = glCreateShader(GL_FRAGMENT_SHADER);
+	glShaderSource(fragment, 1, &fShaderCode, NULL);
+	glCompileShader(fragment);
+	checkCompileErrors(fragment, "FRAGMENT");
+
+	// shader Program
+	ID = glCreateProgram();
+	glAttachShader(ID, mesh);
+	glAttachShader(ID, fragment);
+
+	glLinkProgram(ID);
+	checkCompileErrors(ID, "PROGRAM");
+	// delete the shaders as they're linked into our program now and no longer necessary
+	glDeleteShader(mesh);
+	glDeleteShader(fragment);
+}

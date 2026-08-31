@@ -10,7 +10,7 @@ uniform sampler2D gMetallicRoughness;
 
 uniform mat4 view;
 uniform mat4 projection;
-uniform bool enable = true;
+uniform bool enable;
 
 void main()
 {

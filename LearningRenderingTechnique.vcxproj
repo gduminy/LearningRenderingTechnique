@@ -108,12 +108,14 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>E:\LearningRenderingTechnique\Includes\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>C:\VulkanSDK\1.4.350.0\Include;E:\LearningRenderingTechnique\Includes\KHR;E:\LearningRenderingTechnique\Includes\glad;E:\LearningRenderingTechnique\Includes\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
-      <AdditionalDependencies>glfw3.lib;opengl32.lib;assimp-vc143-mtd.lib;imgui.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>glfw3.lib;opengl32.lib;assimp-vc143-mtd.lib;imgui.lib;vulkan-1.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>C:\VulkanSDK\1.4.350.0\Lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -137,15 +139,39 @@
     <ClCompile Include="Includes\imgui\imgui_impl_opengl3.cpp" />
     <ClCompile Include="src\glad.c" />
     <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Meshoptimizer\allocator.cpp" />
+    <ClCompile Include="src\Meshoptimizer\clusterizer.cpp" />
+    <ClCompile Include="src\Meshoptimizer\indexanalyzer.cpp" />
+    <ClCompile Include="src\Meshoptimizer\indexcodec.cpp" />
+    <ClCompile Include="src\Meshoptimizer\indexgenerator.cpp" />
+    <ClCompile Include="src\Meshoptimizer\meshletcodec.cpp" />
+    <ClCompile Include="src\Meshoptimizer\meshletutils.cpp" />
+    <ClCompile Include="src\Meshoptimizer\opacitymap.cpp" />
+    <ClCompile Include="src\Meshoptimizer\overdrawoptimizer.cpp" />
+    <ClCompile Include="src\Meshoptimizer\partition.cpp" />
+    <ClCompile Include="src\Meshoptimizer\quantization.cpp" />
+    <ClCompile Include="src\Meshoptimizer\rasterizer.cpp" />
+    <ClCompile Include="src\Meshoptimizer\simplifier.cpp" />
+    <ClCompile Include="src\Meshoptimizer\spatialorder.cpp" />
+    <ClCompile Include="src\Meshoptimizer\stripifier.cpp" />
+    <ClCompile Include="src\Meshoptimizer\tangentspace.cpp" />
+    <ClCompile Include="src\Meshoptimizer\vcacheoptimizer.cpp" />
+    <ClCompile Include="src\Meshoptimizer\vertexcodec.cpp" />
+    <ClCompile Include="src\Meshoptimizer\vertexfilter.cpp" />
+    <ClCompile Include="src\Meshoptimizer\vfetchoptimizer.cpp" />
     <ClCompile Include="src\Shader.cpp" />
     <ClCompile Include="src\stb_image.cpp" />
+    <ClCompile Include="src\Vulkan.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Camera.h" />
     <ClInclude Include="src\Mesh.h" />
+    <ClInclude Include="src\Meshlets.h" />
+    <ClInclude Include="src\Meshoptimizer\meshoptimizer.h" />
     <ClInclude Include="src\Model.h" />
     <ClInclude Include="src\Shader.h" />
     <ClInclude Include="src\stb_image.h" />
+    <ClInclude Include="src\Vulkan.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="shaders\3.1.2.debug_quad.fs" />
@@ -161,6 +187,8 @@
     <None Include="shaders\brdf.vs" />
     <None Include="shaders\debugDepthQuad.fs" />
     <None Include="shaders\debugDepthQuad.vs" />
+    <None Include="shaders\dof_bohek.fs" />
+    <None Include="shaders\dof_coc.fs" />
     <None Include="shaders\equirectangular_to_cubemap.fs" />
     <None Include="shaders\equirectangular_to_cubemap.vs" />
     <None Include="shaders\GaussianBlur.fs" />
@@ -174,6 +202,8 @@
     <None Include="shaders\lightShader.vs" />
     <None Include="shaders\loadModel.fs" />
     <None Include="shaders\loadModel.vs" />
+    <None Include="shaders\meshlets.fs" />
+    <None Include="shaders\meshlets.mesh" />
     <None Include="shaders\pointShadowMap.fs" />
     <None Include="shaders\pointShadowMap.gs" />
     <None Include="shaders\pointShadowMap.vs" />
@@ -195,6 +225,8 @@
     <None Include="shaders\ssr.vs" />
     <None Include="shaders\taa.fs" />
     <None Include="shaders\taa.vs" />
+    <None Include="shaders\VolumetricFog.fs" />
+    <None Include="shaders\VolumetricFog.vs" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

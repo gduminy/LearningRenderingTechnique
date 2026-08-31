@@ -16,6 +16,9 @@
     <Filter Include="Shaders">
       <UniqueIdentifier>{30c42224-303f-4bfc-891e-caee9157198d}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Meshoptimizer">
+      <UniqueIdentifier>{b3dc4cb1-02b0-4c4f-8979-6c332341132d}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\glad.c">
@@ -36,6 +39,69 @@
     <ClCompile Include="Includes\imgui\imgui_impl_opengl3.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\allocator.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\clusterizer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\indexanalyzer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\indexcodec.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\indexgenerator.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\meshletcodec.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\meshletutils.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\opacitymap.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\overdrawoptimizer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\partition.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\quantization.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\rasterizer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\simplifier.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\spatialorder.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\stripifier.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\tangentspace.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\vcacheoptimizer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\vertexcodec.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\vertexfilter.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Meshoptimizer\vfetchoptimizer.cpp">
+      <Filter>Source Files\Meshoptimizer</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Vulkan.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\stb_image.h">
@@ -51,6 +117,15 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Model.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Meshoptimizer\meshoptimizer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Meshlets.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Vulkan.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -194,6 +269,24 @@
       <Filter>Shaders</Filter>
     </None>
     <None Include="shaders\taa.vs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\meshlets.mesh">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\meshlets.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\dof_bohek.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\dof_coc.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\VolumetricFog.fs">
+      <Filter>Shaders</Filter>
+    </None>
+    <None Include="shaders\VolumetricFog.vs">
       <Filter>Shaders</Filter>
     </None>
   </ItemGroup>

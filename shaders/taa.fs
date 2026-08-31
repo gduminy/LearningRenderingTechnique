@@ -58,6 +58,6 @@ void main()
 
     prevColor = clamp( prevColor, neighborhoodMin, neighborhoodMax);
 
-    FragColor = vec4(mix(currentColor, prevColor, 0.65), 1.0);
+    FragColor = vec4(mix(currentColor, prevColor, 0.9), 1.0);
 
 }
