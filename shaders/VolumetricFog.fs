@@ -13,7 +13,7 @@ uniform float cascadePlaneDistances[16];
 uniform mat4 view;
 uniform int cascadeCount;
 uniform sampler2DArray cascadeShadowMap;
-uniform mat4 lightSpaceMatrices;
+uniform mat4 lightSpaceMatrices[16];
 
 uniform bool enable;
 uniform bool enableCSM;
