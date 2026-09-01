@@ -156,11 +156,6 @@ float ShadowCalculationCSM(vec3 fragPosWorldSpace, vec3 normal, vec3 lightDir)
     }
     shadow /= 25.0;
 
-    if(projCoords.z > 1.0)
-    {
-        shadow = 0.0;
-    }
-
     return shadow;
 }
 

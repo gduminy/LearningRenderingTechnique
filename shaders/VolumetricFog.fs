@@ -42,18 +42,39 @@ float ShadowCalculationCSM( vec3 fragPosWorldSpace )
     projCoords = projCoords * 0.5 + 0.5;
 
 
-    float shadowMapDepth = texture(cascadeShadowMap, vec3(projCoords.xy, layer)).r; 
-
+    // PCF
+    float shadow = 0.0;
+    float constantBias = 0.005f;
     float currentDepth = projCoords.z;
-    if(currentDepth > shadowMapDepth)
+    if (currentDepth > 1.0)
     {
+        return 1.0;
+    }
+
+    vec2 texelSize = 1.0 / vec2(textureSize(cascadeShadowMap, 0));
+    for(int x = -1; x <= 1; ++x)
+    {
+        for(int y = -1; y <= 1; ++y)
+        {
+            float pcfDepth = texture(cascadeShadowMap, vec3(projCoords.xy + vec2(x, y) * texelSize, layer)).r; 
+            shadow += currentDepth - constantBias > pcfDepth  ? 0.0 : 1.0;        
+        }    
+    }
+    shadow /= 9.0;
+    return shadow;
+
+//    float shadowMapDepth = texture(cascadeShadowMap, vec3(projCoords.xy, layer)).r; 
+//    float constantBias = 0.001f;
+//    float currentDepth = projCoords.z;
+//    if(currentDepth - constantBias > shadowMapDepth)
+ //   {
         // is in shadow so visibility = 0
-        return 0.0f;
-    }
-    else
-    {
-        return 1.0f;
-    }
+  //      return 0.0f;
+   // }
+   // else
+   // {
+    //    return 1.0f;
+   // }
 }
 
 void main()
@@ -65,7 +86,7 @@ void main()
     }
     
     vec3 fragPosWorldSpace = texture(gPosition, TexCoords).rgb;
-    int stepCount = 16;
+    int stepCount = 128;
 
     float depth = length( fragPosWorldSpace - viewPos);
     float stepDepth = depth / stepCount;
@@ -82,7 +103,7 @@ void main()
     {
         vec3 rayPos = viewPos + rayDirection * ( index + 0.5 ) * stepDepth;
         float transmittance = exp( -density * stepDepth);
-        float visibility = enableCSM ? ShadowCalculationCSM( fragPosWorldSpace ) : 1.0f;
+        float visibility = enableCSM ? ShadowCalculationCSM( rayPos ) : 1.0f;
         inScatteredLight += transmittanceAcc * scattering * visibility * incomingLight * (1 / (4*PI)) * stepDepth;
         transmittanceAcc *= transmittance;
     }  
